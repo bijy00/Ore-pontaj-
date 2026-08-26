@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ro"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><meta name="description" content="OrePontaj – pontaj simplu, rapid și automat.">
+<link rel="manifest" href="manifest.json"><title>OrePontaj</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:820px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:end;gap:12px}
+h1{margin:0;font-size:29px}.muted{color:var(--muted)}.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:13px;color:var(--muted)}input,select,button{width:100%;min-height:46px;margin-top:5px;border:1px solid #d1d5db;border-radius:12px;padding:10px 12px;font-size:16px;background:#fff;color:var(--text)}
+button{border:0;background:var(--accent);color:white;font-weight:750}.secondary{background:#e5e7eb;color:#111827}.danger{background:#fee2e2;color:#991b1b}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#f9fafb;border-radius:15px;padding:12px}.stat span{font-size:12px;color:var(--muted)}.stat b{display:block;font-size:21px;margin-top:4px}
+.day{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid var(--line)}.day:first-child{border-top:0}.hours{font-weight:800;white-space:nowrap}
+.actions{display:flex;gap:8px}.actions>*{flex:1}.tag{display:inline-block;padding:4px 8px;border-radius:999px;background:#eef2ff;font-size:12px;margin-left:5px}
+.empty{text-align:center;padding:25px;color:var(--muted)}
+dialog{border:0;border-radius:20px;padding:0;max-width:500px;width:calc(100% - 30px)}dialog::backdrop{background:#0008}.modal{padding:18px}.modal h2{margin-top:0}
+@media(max-width:650px){.grid{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}.top{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body><main>
+<div class="top"><div><h1>⏱️ OrePontaj</h1><div class="muted">Pontaj simplu. Calcule corecte. Fără calcule manuale.</div></div><button id="settingsBtn" style="width:auto;padding:0 16px">⚙️ Setări</button></div>
+
+<div class="card"><label>Luna<select id="month"></select></label></div>
+
+<div class="card">
+<div class="grid">
+<label>Zi<input id="day" type="number" min="1" max="31"></label>
+<label>Început<input id="start" type="time" value="07:00"></label>
+<label>Sfârșit<input id="end" type="time" value="17:00"></label>
+<label>Pauză (min)<input id="brk" type="number" min="0" max="600" value="30"></label>
+</div>
+<div class="actions" style="margin-top:10px"><button id="add">+ Adaugă zi</button><button id="today" class="secondary">Azi</button></div>
+<div id="msg" class="small muted" style="margin-top:10px">07:00–17:00 cu 30 min pauză = 9,5 ore.</div>
+</div>
+
+<div class="card"><div class="stats">
+<div class="stat"><span>Zile</span><b id="days">0</b></div>
+<div class="stat"><span>Total</span><b id="total">0 h</b></div>
+<div class="stat"><span>Normale</span><b id="normal">0 h</b></div>
+<div class="stat"><span>Suplimentare</span><b id="extra">0 h</b></div>
+</div></div>
+
+<div class="card"><h3 style="margin-top:0">Pontajul lunii</h3><div id="list"></div></div>
+
+<div class="card"><div class="grid2"><button id="export">📄 Export CSV</button><button id="backup" class="secondary">💾 Backup</button></div>
+<div class="grid2" style="margin-top:8px"><button id="restore" class="secondary">↩️ Restaurare backup</button><button id="clear" class="danger">Șterge luna</button></div>
+<input id="file" type="file" accept=".json" hidden>
+</div>
+
+<dialog id="settings"><div class="modal"><h2>Setări</h2>
+<label>Ore normale pe zi<input id="normalHours" type="number" min="0" max="24" step="0.25" value="8"></label>
+<label style="display:block;margin-top:12px">Tarif pe oră (€), opțional<input id="rate" type="number" min="0" step="0.01" value="0"></label>
+<div class="actions" style="margin-top:15px"><button id="saveSettings">Salvează</button><button id="closeSettings" class="secondary">Închide</button></div>
+<p class="small muted">Orele suplimentare sunt calculate peste norma zilnică setată. Salariul este doar o estimare brută, dacă introduci tariful.</p>
+</div></dialog>
+
+<script>
+(()=> {
+const KEY="orepontaj_v2", SKEY="orepontaj_settings";
+let db=JSON.parse(localStorage.getItem(KEY)||"{}");
+let settings=Object.assign({normal:8,rate:0},JSON.parse(localStorage.getItem(SKEY)||"{}"));
+const $=id=>document.getElementById(id), month=$("month");
+const now=new Date();
+for(let i=-3;i<19;i++){let d=new Date(now.getFullYear(),now.getMonth()+i,1),k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+let label=d.toLocaleDateString("ro-RO",{month:"long",year:"numeric"});let o=document.createElement("option");o.value=k;o.textContent=label[0].toUpperCase()+label.slice(1);month.appendChild(o)}
+month.value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"); $("day").value=now.getDate();
+function hm(x){let p=x.split(":").map(Number);return p[0]*60+p[1]}
+function fmt(m){m=Math.max(0,Math.round(m));let h=Math.floor(m/60),x=m%60;return x?`${h} h ${x} min`:`${h} h`}
+function money(m){return (m/60*settings.rate).toFixed(2).replace(".",",")+" €"}
+function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+function render(){let k=month.value,arr=db[k]||[];arr.sort((a,b)=>a.day-b.day);let total=0,normal=0,extra=0,br=0;let list=$("list");list.innerHTML="";
+if(!arr.length){list.innerHTML='<div class="empty">Nu ai introdus încă zile pentru această lună.</div>'}
+arr.forEach((e,i)=>{total+=e.work;br+=e.brk;let n=Math.min(e.work,Math.round(settings.normal*60));normal+=n;extra+=Math.max(0,e.work-n);
+let row=document.createElement("div");row.className="day";row.innerHTML=`<div><b>${String(e.day).padStart(2,"0")}.${k.slice(5)}</b> ${e.note?'<span class="tag">'+e.note+'</span>':''}<div class="small muted">${e.start} – ${e.end} · pauză ${e.brk} min</div></div>
+<div style="text-align:right"><div class="hours">${(e.work/60).toFixed(2).replace(".",",")} h</div>${settings.rate?'<div class="small muted">'+money(e.work)+'</div>':''}<button data-i="${i}" class="danger" style="width:auto;min-height:34px;padding:6px 10px;margin-top:5px">Șterge</button></div>`;list.appendChild(row)});
+$("days").textContent=arr.length;$("total").textContent=fmt(total);$("normal").textContent=fmt(normal);$("extra").textContent=fmt(extra);
+if(settings.rate){$("extra").title="Valoare estimată: "+money(extra)}}
+$("add").onclick=()=>{let k=month.value,day=+$("day").value,start=$("start").value,end=$("end").value,brk=Math.max(0,+$("brk").value||0);
+let [y,m]=k.split("-").map(Number),max=new Date(y,m,0).getDate();if(!day||day>max||!start||!end){$("msg").textContent="Verifică ziua și orele.";return}
+let dur=hm(end)-hm(start);if(dur<0)dur+=1440;if(brk>dur){$("msg").textContent="Pauza nu poate depăși durata turei.";return}
+if(!db[k])db[k]=[];db[k].push({day,start,end,brk,work:dur-brk,note:""});save();render();$("msg").textContent=`Ziua ${day} salvată: ${fmt(dur-brk)}.`};
+$("today").onclick=()=>{$("day").value=new Date().getDate();$("month").value=new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0");render()};
+month.onchange=render;
+$("list").onclick=e=>{if(e.target.dataset.i!==undefined){let a=db[month.value]||[];a.splice(+e.target.dataset.i,1);db[month.value]=a;save();render()}};
+$("clear").onclick=()=>{if(confirm("Ștergi toate zilele din luna selectată?")){delete db[month.value];save();render()}};
+$("export").onclick=()=>{let k=month.value,a=db[k]||[],rows=[["Data","Inceput","Sfarsit","Pauza minute","Ore lucrate"]];a.forEach(e=>rows.push([`${k}-${String(e.day).padStart(2,"0")}`,e.start,e.end,e.brk,(e.work/60).toFixed(2)]));
+let csv="\ufeff"+rows.map(r=>r.join(";")).join("\n"),u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),x=document.createElement("a");x.href=u;x.download="orepontaj-"+k+".csv";x.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$("backup").onclick=()=>{let payload=JSON.stringify({db,settings},null,2),u=URL.createObjectURL(new Blob([payload],{type:"application/json"})),x=document.createElement("a");x.href=u;x.download="orepontaj-backup.json";x.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$("restore").onclick=()=>$("file").click();$("file").onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let p=JSON.parse(await f.text());if(!p.db)throw 0;db=p.db;settings=Object.assign(settings,p.settings||{});save();localStorage.setItem(SKEY,JSON.stringify(settings));render();alert("Backup restaurat.")}catch{alert("Fișier de backup invalid.")}};
+$("settingsBtn").onclick=()=>{$("normalHours").value=settings.normal;$("rate").value=settings.rate;$("settings").showModal()};
+$("closeSettings").onclick=()=>$("settings").close();
+$("saveSettings").onclick=()=>{settings.normal=Math.max(0,+$("normalHours").value||0);settings.rate=Math.max(0,+$("rate").value||0);localStorage.setItem(SKEY,JSON.stringify(settings));$("settings").close();render()};
+render();
+})();
+</script></main></body></html>
